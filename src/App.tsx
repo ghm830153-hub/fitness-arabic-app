@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell, CalendarDays, ChevronLeft, Dumbbell, Flame, Footprints,
   HeartPulse, Home, Play, Plus, Settings, Timer, Trophy, User,
-  Activity, Droplets, Moon, Volume2, VolumeX, Check, X
+  Activity, Droplets, Moon, Volume2, VolumeX, Check, X, Users,
+  Search, Heart, MessageCircle, Bookmark, Pause, Music2, Zap, Share2
 } from 'lucide-react'
 import './App.css'
 
-type Tab = 'home' | 'workouts' | 'schedule' | 'profile'
+type Tab = 'home' | 'community' | 'workouts' | 'schedule' | 'profile'
 
 const workouts = [
   { id: 1, title: 'تمرين القوة الكامل', type: 'قوة', duration: 45, kcal: 420, level: 'متوسط', image: '/workout-strength.svg' },
@@ -24,7 +25,15 @@ function App() {
   const [toast, setToast] = useState('')
   const [water, setWater] = useState(() => Number(localStorage.getItem('water') || 5))
   const [completed, setCompleted] = useState(() => Number(localStorage.getItem('completed') || 3))
+  const [communityFeed, setCommunityFeed] = useState([
+    { id: 1, name: 'يوسف الرياضي', text: '100٪ انضباط. اليوم حطمت رقمي الشخصي في الجري 🔥', likes: 438, comments: 28, mine: false },
+    { id: 2, name: 'سارة فتنس', text: 'تحدي 30 يوم اكتمل بنجاح. كن مخلص لنفسك قبل الجميع 💪', likes: 291, comments: 16, mine: false },
+  ])
+  const [musicPlaying, setMusicPlaying] = useState(false)
+  const [track, setTrack] = useState(0)
   const intervalRef = useRef<number | null>(null)
+  const audioRef = useRef<AudioContext | null>(null)
+  const beatRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!running) return
@@ -63,8 +72,44 @@ function App() {
     setTab('home')
   }
 
+  const stopMusic = () => {
+    if (beatRef.current) window.clearInterval(beatRef.current)
+    beatRef.current = null
+    audioRef.current?.close().catch(() => {})
+    audioRef.current = null
+    setMusicPlaying(false)
+  }
+
+  const toggleMusic = () => {
+    if (musicPlaying) { stopMusic(); return }
+    const context = new AudioContext()
+    audioRef.current = context
+    const frequencies = [110, 146.83, 174.61]
+    let step = 0
+    const playBeat = () => {
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      oscillator.type = track === 1 ? 'triangle' : 'sine'
+      oscillator.frequency.value = frequencies[track] * (step % 4 === 0 ? 2 : 1)
+      gain.gain.setValueAtTime(0.0001, context.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.07, context.currentTime + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.28)
+      oscillator.connect(gain)
+      gain.connect(context.destination)
+      oscillator.start()
+      oscillator.stop(context.currentTime + 0.3)
+      step++
+    }
+    playBeat()
+    beatRef.current = window.setInterval(playBeat, track === 2 ? 420 : 600)
+    setMusicPlaying(true)
+  }
+
+  const likePost = (id: number) => setCommunityFeed(posts => posts.map(post => post.id === id ? { ...post, mine: !post.mine, likes: post.likes + (post.mine ? -1 : 1) } : post))
+
   const nav = [
     { id: 'home' as Tab, label: 'الرئيسية', icon: Home },
+    { id: 'community' as Tab, label: 'المجتمع', icon: Users },
     { id: 'workouts' as Tab, label: 'تمارين', icon: Dumbbell },
     { id: 'schedule' as Tab, label: 'جدول', icon: CalendarDays },
     { id: 'profile' as Tab, label: 'حسابي', icon: User },
@@ -84,6 +129,7 @@ function App() {
         <header>
           <div><p className="eyebrow">الثلاثاء، 29 ديسمبر</p><h1>{tab === 'home' ? 'صباح الخير، أحمد 👋' : nav.find(n => n.id === tab)?.label}</h1></div>
           <div className="header-actions">
+            <button className="icon-button search-button" aria-label="بحث"><Search size={20}/></button>
             <button className="icon-button" onClick={enableNotifications} aria-label="الإشعارات"><Bell size={20}/>{notificationEnabled && <i/>}</button>
             <div className="avatar">أح</div>
           </div>
@@ -108,6 +154,18 @@ function App() {
               <article className="stat-card"><div className="stat-icon red"><HeartPulse size={20}/></div><div><span>معدل نبضات القلب</span><strong>72<small> نبضة/د</small></strong></div><div className="pulse-line"><svg viewBox="0 0 100 28"><path d="M0 20 L18 20 L25 8 L32 24 L40 15 L48 20 L60 20 L68 6 L76 23 L84 20 L100 20"/></svg></div></article>
             </section>
 
+            <section className="focus-grid">
+              <article className="motivation-card">
+                <div className="motivation-copy"><span><Zap size={14}/> تحفيز اليوم</span><h2>لا تتوقف حتى<br/>تفتخر بنفسك.</h2><p>كل تكرار يقربك من النسخة الأقوى منك.</p></div>
+                <div className="level-ring"><div><strong>25</strong><small>المستوى</small></div></div>
+              </article>
+              <article className="music-card">
+                <div className="music-top"><div className="music-icon"><Music2 size={21}/></div><div><span>ليست تمارينك</span><strong>{['نبض القوة','ضربة الإيقاع','تركيز عالي'][track]}</strong></div><button onClick={toggleMusic} className="music-toggle">{musicPlaying?<Pause size={18} fill="currentColor"/>:<Play size={18} fill="currentColor"/>}</button></div>
+                <div className="track-row">{['قوة','إيقاع','تركيز'].map((name,i)=><button key={name} className={track===i?'active':''} onClick={()=>{if(musicPlaying)stopMusic();setTrack(i)}}>{name}</button>)}</div>
+                <div className="equalizer">{[38,68,48,82,58,72,44,64].map((h,i)=><i key={i} className={musicPlaying?'playing':''} style={{height:`${h}%`,animationDelay:`${i*.08}s`}}/> )}</div>
+              </article>
+            </section>
+
             <section className="section-head"><div><h2>تمارين مقترحة لك</h2><p>وفقاً لأهدافك ومستوى نشاطك</p></div><button onClick={() => setTab('workouts')}>عرض الكل <ChevronLeft size={16}/></button></section>
             <div className="workout-grid">
               {workouts.map(workout => (
@@ -117,6 +175,25 @@ function App() {
                 </article>
               ))}
             </div>
+          </div>
+        )}
+
+        {tab === 'community' && (
+          <div className="content community-layout">
+            <section className="community-feed">
+              <div className="community-tabs"><button className="active">لك</button><button>المتابعون</button><button>التحديات</button></div>
+              {communityFeed.map(post => (
+                <article className="post-card" key={post.id}>
+                  <div className="post-head"><div className="avatar">{post.name.slice(0,1)}</div><div><strong>{post.name}</strong><small>منذ ساعتين</small></div><button><Bookmark size={18}/></button></div>
+                  <div className="post-visual"><div className="post-silhouette"><Activity size={76}/></div><h2>{post.text}</h2></div>
+                  <div className="post-actions"><button className={post.mine?'liked':''} onClick={()=>likePost(post.id)}><Heart size={19} fill={post.mine?'currentColor':'none'}/>{post.likes}</button><button><MessageCircle size={19}/>{post.comments}</button><button><Share2 size={18}/></button></div>
+                </article>
+              ))}
+            </section>
+            <aside className="community-side">
+              <div className="challenge-card"><span>تحدي الأسبوع</span><h3>100 تمرين قبل الأحد</h3><div className="challenge-progress"><i style={{width:'68%'}}/></div><p>68 / 100 نقطة <b>حقق 32 نقطة</b></p></div>
+              <div className="leader-card"><h3>لوحة المتصدرين</h3>{[['1','يوسف','2480'],['2','سارة','2310'],['3','أحمد','2186']].map(r=><div key={r[0]}><span>{r[0]}</span><div className="avatar mini">{r[1].slice(0,1)}</div><strong>{r[1]}</strong><b>{r[2]} XP</b></div>)}</div>
+            </aside>
           </div>
         )}
 
