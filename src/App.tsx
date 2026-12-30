@@ -9,10 +9,15 @@ import './App.css'
 
 type Tab = 'home' | 'community' | 'workouts' | 'schedule' | 'profile'
 
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
 const workouts = [
-  { id: 1, title: 'تمرين القوة الكامل', type: 'قوة', duration: 45, kcal: 420, level: 'متوسط', image: '/workout-strength.svg' },
-  { id: 2, title: 'يوغا الصباح', type: 'مرونة', duration: 25, kcal: 180, level: 'مبتدئ', image: '/workout-yoga.svg' },
-  { id: 3, title: 'كارديو وحرق دهون', type: 'كارديو', duration: 30, kcal: 350, level: 'قوي', image: '/workout-cardio.svg' },
+  { id: 1, title: 'تمرين القوة الكامل', type: 'قوة', duration: 45, kcal: 420, level: 'متوسط', image: '/images/strength.jpg' },
+  { id: 2, title: 'يوغا الصباح', type: 'مرونة', duration: 25, kcal: 180, level: 'مبتدئ', image: '/images/yoga.jpg' },
+  { id: 3, title: 'كارديو وحرق دهون', type: 'كارديو', duration: 30, kcal: 350, level: 'قوي', image: '/images/cardio.jpg' },
 ]
 
 function App() {
@@ -31,6 +36,7 @@ function App() {
   ])
   const [musicPlaying, setMusicPlaying] = useState(false)
   const [track, setTrack] = useState(0)
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const intervalRef = useRef<number | null>(null)
   const audioRef = useRef<AudioContext | null>(null)
   const beatRef = useRef<number | null>(null)
@@ -55,6 +61,14 @@ function App() {
   useEffect(() => { localStorage.setItem('water', String(water)) }, [water])
   useEffect(() => { localStorage.setItem('completed', String(completed)) }, [completed])
   useEffect(() => { if (toast) { const id = window.setTimeout(() => setToast(''), 3000); return () => window.clearTimeout(id) } }, [toast])
+  useEffect(() => {
+    const captureInstallPrompt = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(event as InstallPromptEvent)
+    }
+    window.addEventListener('beforeinstallprompt', captureInstallPrompt)
+    return () => window.removeEventListener('beforeinstallprompt', captureInstallPrompt)
+  }, [])
 
   const time = useMemo(() => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`, [seconds])
 
@@ -107,6 +121,16 @@ function App() {
 
   const likePost = (id: number) => setCommunityFeed(posts => posts.map(post => post.id === id ? { ...post, mine: !post.mine, likes: post.likes + (post.mine ? -1 : 1) } : post))
 
+  const installApp = async () => {
+    if (!installPrompt) {
+      setToast('افتح المتصفح واختر "إضافة إلى الشاشة الرئيسية"')
+      return
+    }
+    await installPrompt.prompt()
+    await installPrompt.userChoice
+    setInstallPrompt(null)
+  }
+
   const nav = [
     { id: 'home' as Tab, label: 'الرئيسية', icon: Home },
     { id: 'community' as Tab, label: 'المجتمع', icon: Users },
@@ -130,6 +154,7 @@ function App() {
           <div><p className="eyebrow">الثلاثاء، 29 ديسمبر</p><h1>{tab === 'home' ? 'صباح الخير، أحمد 👋' : nav.find(n => n.id === tab)?.label}</h1></div>
           <div className="header-actions">
             <button className="icon-button search-button" aria-label="بحث"><Search size={20}/></button>
+            {installPrompt && <button className="install-button" onClick={installApp}><Plus size={16}/> تثبيت</button>}
             <button className="icon-button" onClick={enableNotifications} aria-label="الإشعارات"><Bell size={20}/>{notificationEnabled && <i/>}</button>
             <div className="avatar">أح</div>
           </div>
@@ -185,7 +210,7 @@ function App() {
               {communityFeed.map(post => (
                 <article className="post-card" key={post.id}>
                   <div className="post-head"><div className="avatar">{post.name.slice(0,1)}</div><div><strong>{post.name}</strong><small>منذ ساعتين</small></div><button><Bookmark size={18}/></button></div>
-                  <div className="post-visual"><div className="post-silhouette"><Activity size={76}/></div><h2>{post.text}</h2></div>
+                  <div className="post-visual" style={{backgroundImage:`linear-gradient(120deg,rgba(7,12,10,.88),rgba(7,12,10,.22)),url('/images/community.jpg')`,backgroundSize:'cover',backgroundPosition:'center'}}><div className="post-silhouette"><Activity size={76}/></div><h2>{post.text}</h2></div>
                   <div className="post-actions"><button className={post.mine?'liked':''} onClick={()=>likePost(post.id)}><Heart size={19} fill={post.mine?'currentColor':'none'}/>{post.likes}</button><button><MessageCircle size={19}/>{post.comments}</button><button><Share2 size={18}/></button></div>
                 </article>
               ))}
@@ -213,7 +238,7 @@ function App() {
         {tab === 'profile' && (
           <div className="content profile-grid">
             <section className="profile-card"><div className="avatar large">أح</div><h2>أحمد محمد</h2><p>عضو منذ ديسمبر 2026</p><div className="profile-stats"><div><strong>{completed}</strong><span>تمارين</span></div><div><strong>12</strong><span>سلسلة أيام</span></div><div><strong>76</strong><span>كيلوغرام</span></div></div></section>
-            <section className="settings-card"><h3>الإعدادات</h3><button onClick={enableNotifications}><Bell size={18}/><span>الإشعارات</span><i className={notificationEnabled?'toggle on':'toggle'}><b/></i></button><button onClick={()=>setSound(v=>!v)}>{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}<span>صوت التنبيه</span><i className={sound?'toggle on':'toggle'}><b/></i></button><button><Moon size={18}/><span>الوضع الليلي</span><i className="toggle on"><b/></i></button><button><Trophy size={18}/><span>الإنجازات</span><ChevronLeft size={18}/></button></section>
+            <section className="settings-card"><h3>الإعدادات</h3><button onClick={enableNotifications}><Bell size={18}/><span>الإشعارات</span><i className={notificationEnabled?'toggle on':'toggle'}><b/></i></button><button onClick={()=>setSound(v=>!v)}>{sound?<Volume2 size={18}/>:<VolumeX size={18}/>}<span>صوت التنبيه</span><i className={sound?'toggle on':'toggle'}><b/></i></button><button><Moon size={18}/><span>الوضع الليلي</span><i className="toggle on"><b/></i></button><button><Trophy size={18}/><span>الإنجازات</span><ChevronLeft size={18}/></button><button onClick={()=>window.open('https://github.com/ghm830153-hub/fitness-arabic-app/releases','_blank')}><Dumbbell size={18}/><span>تحميل APK أندرويد</span><ChevronLeft size={18}/></button></section>
           </div>
         )}
       </main>
